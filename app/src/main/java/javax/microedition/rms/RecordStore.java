@@ -35,6 +35,7 @@ public class RecordStore {
         synchronized (RecordStore.class) {
             RecordStore rs = OPEN.get(name);
             if (rs == null) {
+                Host.log("rms open " + name);
                 File f = fileFor(name);
                 rs = new RecordStore(name, f);
                 if (f.exists()) {

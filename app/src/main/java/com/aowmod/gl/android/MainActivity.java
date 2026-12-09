@@ -37,8 +37,10 @@ public class MainActivity extends Activity {
         life.execute(new Runnable() {
             public void run() {
                 try {
+                    Host.log("startApp begin");
                     midlet = (MIDlet) Class.forName("aow2").newInstance();
                     midlet.androidStart();
+                    Host.log("startApp done");
                 } catch (Throwable t) {
                     Host.reportError("startApp", t);
                 }

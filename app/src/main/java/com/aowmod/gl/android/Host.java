@@ -19,7 +19,43 @@ public final class Host {
     /** First fatal error (shown on screen so it can be reported with a screenshot). */
     public static volatile String error;
 
+    /** Diagnostic overlay (long-press the game area to toggle). */
+    public static volatile boolean debug = true;
+    private static final java.util.ArrayList<String> LOG = new java.util.ArrayList<String>();
+    private static final long T0 = System.currentTimeMillis();
+
     private Host() { }
+
+    public static void log(String msg) {
+        String line = ((System.currentTimeMillis() - T0) / 100 / 10.0) + "s " + msg;
+        android.util.Log.d("AoW", line);
+        synchronized (LOG) {
+            LOG.add(line);
+            while (LOG.size() > 14) LOG.remove(0);
+        }
+    }
+
+    public static String[] logLines() {
+        synchronized (LOG) { return LOG.toArray(new String[0]); }
+    }
+
+    /** One line per game-related thread: state + top frames (shows where the game is stuck). */
+    public static java.util.List<String> threadLines() {
+        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            Thread t = e.getKey();
+            String n = t.getName();
+            if (!(n.startsWith("Thread-") || n.startsWith("pool-") || n.equals("AoW-Render"))) continue;
+            StackTraceElement[] st = e.getValue();
+            StringBuilder sb = new StringBuilder(n).append(' ').append(t.getState()).append(':');
+            for (int i = 0; i < Math.min(st.length, 4); i++) {
+                sb.append(' ').append(st[i].getClassName()).append('.').append(st[i].getMethodName())
+                        .append(':').append(st[i].getLineNumber());
+            }
+            out.add(sb.toString());
+        }
+        return out;
+    }
 
     public static void init(Activity a) {
         activity = a;
@@ -60,6 +96,7 @@ public final class Host {
     }
 
     public static void reportError(String where, Throwable t) {
+        log("ERR " + where + ": " + t);
         if (error != null) return;
         StringWriter sw = new StringWriter();
         t.printStackTrace(new PrintWriter(sw));

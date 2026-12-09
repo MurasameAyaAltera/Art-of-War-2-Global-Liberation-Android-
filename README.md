@@ -41,5 +41,14 @@ dan `app/src/main/assets/jad.properties`. Lalu commit dan build ulang.
 
 ## Catatan: jar game dibersihkan dulu
 `app/libs/AoW2_GL_classes.jar` sudah dibersihkan dari bytecode mati (sisa flow-obfuscation) memakai
-`tools/CleanDeadCode.java` (ASM). Tanpa ini D8 crash dengan `NullPointerException` pada class `e`.
+`tools/CleanDeadCode.java` lalu dinaikkan ke class versi 51 + StackMapTable dengan `tools/UpgradeFrames.java` (ASM). Tanpa ini D8 crash dengan `NullPointerException` pada class `e`.
 Jika Anda mengganti class game, jalankan ulang alat itu pada jar yang baru.
+
+## Catatan: resource dibaca penuh
+Semua panggilan `Class.getResourceAsStream` di jar game diganti ke `com.aowmod.gl.android.Res.open`
+(`tools/RewriteResources.java`). Stream resource Android bisa mengembalikan pembacaan parsial, sedangkan game
+J2ME mengira satu `read(byte[])` selalu penuh, sehingga PNG terpotong dan game macet di layar judul.
+
+## Layar diagnostik
+Build ini menampilkan overlay hijau di atas layar game: fps, layar aktif, posisi thread game, dan log terakhir
+(error suara/gambar/resource). Tahan 1 detik di area game untuk menyembunyikan/menampilkannya.

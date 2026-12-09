@@ -27,6 +27,7 @@ final class AndroidPlayer implements Player, VolumeControl {
 
     AndroidPlayer(InputStream is, String type) throws IOException {
         this.type = type;
+        Host.log("snd create " + type);
         File dir = Host.cacheDir();
         tmp = new File(dir, "snd" + COUNTER.incrementAndGet() + ".bin");
         FileOutputStream os = new FileOutputStream(tmp);
@@ -50,6 +51,7 @@ final class AndroidPlayer implements Player, VolumeControl {
         if (state == CLOSED) throw new IllegalStateException("closed");
         if (mp != null) return;
         try {
+            long t0 = System.currentTimeMillis();
             MediaPlayer m = new MediaPlayer();
             m.setDataSource(tmp.getPath());
             m.prepare();
@@ -60,7 +62,10 @@ final class AndroidPlayer implements Player, VolumeControl {
             mp = m;
             applyVolume();
             state = PREFETCHED;
+            long dt = System.currentTimeMillis() - t0;
+            if (dt > 300) Host.log("snd prepare slow " + dt + "ms");
         } catch (Exception e) {
+            Host.log("snd prepare FAIL " + e);
             throw new MediaException(String.valueOf(e));
         }
     }

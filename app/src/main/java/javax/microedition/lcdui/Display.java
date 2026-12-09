@@ -19,6 +19,7 @@ public class Display {
     public Displayable getCurrent() { return cur; }
 
     public void setCurrent(Displayable d) {
+        com.aowmod.gl.android.Host.log("setCurrent " + (d == null ? "null" : d.getClass().getName()));
         Displayable old = cur;
         if (old == d) { dirty = true; return; }
         if (old instanceof Canvas) ((Canvas) old).hideNotify();

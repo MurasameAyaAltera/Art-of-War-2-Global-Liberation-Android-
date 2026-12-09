@@ -34,11 +34,11 @@ public class Image {
     }
 
     public static Image createImage(String name) throws IOException {
-        InputStream is = Image.class.getResourceAsStream(name);
-        if (is == null) throw new IOException("resource not found: " + name);
+        InputStream is = com.aowmod.gl.android.Res.open(Image.class, name);
+        if (is == null) { com.aowmod.gl.android.Host.log("MISSING resource " + name); throw new IOException("resource not found: " + name); }
         try {
             Bitmap b = BitmapFactory.decodeStream(is, null, opts());
-            if (b == null) throw new IOException("cannot decode: " + name);
+            if (b == null) { com.aowmod.gl.android.Host.log("DECODE FAIL " + name); throw new IOException("cannot decode: " + name); }
             return new Image(argb(b), false);
         } finally {
             try { is.close(); } catch (IOException ignored) { }
@@ -47,7 +47,7 @@ public class Image {
 
     public static Image createImage(byte[] data, int off, int len) {
         Bitmap b = BitmapFactory.decodeByteArray(data, off, len, opts());
-        if (b == null) throw new IllegalArgumentException("cannot decode image");
+        if (b == null) { com.aowmod.gl.android.Host.log("DECODE FAIL bytes len=" + len); throw new IllegalArgumentException("cannot decode image"); }
         return new Image(argb(b), false);
     }
 

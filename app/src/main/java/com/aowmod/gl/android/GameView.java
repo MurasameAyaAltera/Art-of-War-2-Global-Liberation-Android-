@@ -37,6 +37,16 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     private final int[] heldKey = new int[16];
     private final boolean[] gamePtr = new boolean[16];
 
+    // diagnostics
+    private final Paint dbgText = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dbgBg = new Paint();
+    private java.util.List<String> dbgThreads = new java.util.ArrayList<String>();
+    private long dbgNext, dbgSecStart = System.currentTimeMillis();
+    private int dbgFrames, dbgFps;
+    private long lastDbgTick;
+    private long pressT;
+    private float pressX, pressY;
+
     private volatile boolean surfaceReady;
     private volatile boolean running;
     private Thread thread;
@@ -94,6 +104,12 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) { pressT = System.currentTimeMillis(); pressX = e.getX(); pressY = e.getY(); }
+        if (act == MotionEvent.ACTION_UP && pressT != 0
+                && System.currentTimeMillis() - pressT > 1200
+                && Math.abs(e.getX() - pressX) < 30 && Math.abs(e.getY() - pressY) < 30 && dst.contains((int) pressX, (int) pressY)) {
+            Host.debug = !Host.debug;
+        }
         switch (act) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
@@ -193,6 +209,9 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                         }
                     }
                     present();
+                } else if (Host.debug && surfaceReady && System.currentTimeMillis() - lastDbgTick > 500) {
+                    lastDbgTick = System.currentTimeMillis();
+                    present();
                 } else {
                     try { Thread.sleep(3); } catch (InterruptedException ignored) { }
                 }
@@ -232,6 +251,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             c.drawColor(0xFF000000);
             c.drawBitmap(screen, src, dst, blit);
             pad.draw(c);
+            dbgFrames++;
+            if (Host.debug) drawDebug(c);
             if (Host.error != null) drawError(c);
         } catch (Throwable t) {
             // surface went away while drawing; the next frame will recover
@@ -239,6 +260,29 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             if (c != null) {
                 try { h.unlockCanvasAndPost(c); } catch (Throwable ignored) { }
             }
+        }
+    }
+
+    private void drawDebug(Canvas c) {
+        long now = System.currentTimeMillis();
+        if (now - dbgSecStart >= 1000) { dbgFps = dbgFrames; dbgFrames = 0; dbgSecStart = now; }
+        if (now >= dbgNext) { dbgNext = now + 1000; try { dbgThreads = Host.threadLines(); } catch (Throwable ignored) { } }
+        java.util.ArrayList<String> lines = new java.util.ArrayList<String>();
+        lines.add("DEBUG (tahan 1 dtk di layar game = tutup)  fps=" + dbgFps
+                + "  screen=" + (Bridge.current() == null ? "null" : Bridge.current().getClass().getName()));
+        lines.addAll(dbgThreads);
+        for (String l : Host.logLines()) lines.add(l);
+        float size = Math.max(11f, getWidth() / 60f);
+        dbgText.setTextSize(size);
+        dbgText.setColor(0xFF66FF66);
+        dbgBg.setColor(0xB0000000);
+        int top = dst.top;
+        c.drawRect(0, top, getWidth(), top + lines.size() * (size + 2f) + size * 0.5f, dbgBg);
+        float y = top + size * 1.1f;
+        for (String l : lines) {
+            if (l.length() > 110) l = l.substring(0, 110);
+            c.drawText(l, size * 0.4f, y, dbgText);
+            y += size + 2f;
         }
     }
 
