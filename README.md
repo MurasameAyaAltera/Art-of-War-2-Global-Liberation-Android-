@@ -38,3 +38,8 @@ dan `app/src/main/assets/jad.properties`. Lalu commit dan build ulang.
 ## Batasan saat ini
 - Jaringan dan SMS sengaja tidak aktif (game aslinya hanya memakainya untuk fitur online opsional).
 - Belum diuji di perangkat nyata; build pertama mungkin butuh perbaikan kecil.
+
+## Catatan: jar game dibersihkan dulu
+`app/libs/AoW2_GL_classes.jar` sudah dibersihkan dari bytecode mati (sisa flow-obfuscation) memakai
+`tools/CleanDeadCode.java` (ASM). Tanpa ini D8 crash dengan `NullPointerException` pada class `e`.
+Jika Anda mengganti class game, jalankan ulang alat itu pada jar yang baru.
