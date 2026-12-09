@@ -32,6 +32,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     private final Rect dst = new Rect();
     private final VirtualPad pad = new VirtualPad();
     private final ConcurrentLinkedQueue<int[]> events = new ConcurrentLinkedQueue<int[]>();
+    private final Touch touch = new Touch(events);
 
     // per touch pointer: key code held by the pad, or game-pointer mode
     private final int[] heldKey = new int[16];
@@ -232,6 +233,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             if (!(d instanceof javax.microedition.lcdui.Canvas)) continue;
             javax.microedition.lcdui.Canvas c = (javax.microedition.lcdui.Canvas) d;
             try {
+                if (ev[0] >= PTR_DOWN && touch.handle(c, ev[0], ev[1], ev[2])) continue;
                 switch (ev[0]) {
                     case KEY_DOWN: Bridge.keyPressed(c, ev[1]); break;
                     case KEY_UP: Bridge.keyReleased(c, ev[1]); break;
