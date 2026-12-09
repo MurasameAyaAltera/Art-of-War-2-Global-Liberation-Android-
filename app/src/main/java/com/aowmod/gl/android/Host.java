@@ -31,7 +31,7 @@ public final class Host {
         android.util.Log.d("AoW", line);
         synchronized (LOG) {
             LOG.add(line);
-            while (LOG.size() > 14) LOG.remove(0);
+            while (LOG.size() > 18) LOG.remove(0);
         }
     }
 

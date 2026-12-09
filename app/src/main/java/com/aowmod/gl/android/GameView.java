@@ -172,6 +172,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         heldKey[id] = code;
         pad.setPressed(code, true);
         events.add(new int[] { KEY_DOWN, code, 0 });
+        Probe.keyDown(code);
     }
 
     private void release(int id) {
@@ -180,6 +181,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         heldKey[id] = VirtualPad.NONE;
         pad.setPressed(code, false);
         events.add(new int[] { KEY_UP, code, 0 });
+        Probe.keyUp(code);
     }
 
     private int gx(float x) { return Math.max(0, Math.min(GW - 1, (int) ((x - dst.left) * GW / (float) dst.width()))); }
@@ -196,6 +198,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
         while (running) {
             try {
                 dispatchEvents();
+                if (Host.debug) Probe.tick(Bridge.current());
                 boolean repaint = Bridge.takeRepaint();
                 repaint |= pad.takeDirty();
                 if (repaint && surfaceReady) {
