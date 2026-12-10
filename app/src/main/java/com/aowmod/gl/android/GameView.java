@@ -195,6 +195,8 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
     }
 
     // ---------------------------------------------------------------- render thread
+    private boolean skipPresent;
+
     public void run() {
         while (running) {
             try {
@@ -208,12 +210,12 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                         Bridge.resetGraphics(g);
                         try {
                             Bridge.paint((javax.microedition.lcdui.Canvas) d, g);
-                            touch.afterPaint(d, screen);
+                            skipPresent = touch.afterPaint(d, screen);
                         } catch (Throwable t) {
                             Host.reportError("paint", t);
                         }
                     }
-                    present();
+                    if (skipPresent) skipPresent = false; else present();
                 } else if (Host.debug && surfaceReady && System.currentTimeMillis() - lastDbgTick > 500) {
                     lastDbgTick = System.currentTimeMillis();
                     present();

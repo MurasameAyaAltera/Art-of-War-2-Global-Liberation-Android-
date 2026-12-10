@@ -59,7 +59,7 @@ final class Touch {
     private int pressId;
     private int edgeX, edgeY;        // tombol arah yang ditekan berulang saat jari di tepi layar (mode kotak seleksi)
     private boolean edgeOn;
-    private static final int EDGE_L = 24, EDGE_R = 216, EDGE_T = 44, EDGE_B = 280, EDGE_MS = 160;
+    private static final int EDGE_L = 24, EDGE_R = 216, EDGE_T = 44, EDGE_B = 280, EDGE_MS = 100;
 
     private final Runnable edgeTick = new Runnable() {
         public void run() {
@@ -201,6 +201,7 @@ final class Touch {
             int hi2 = fHI.getByte(h), hj2 = fHJ.getByte(h), p2 = fHP.getByte(h);
             int cx = Math.max(hi2, Math.min(hi2 + 7, as0)), cy = Math.max(hj2, Math.min(hj2 + p2 - 1, at0));
             fAS.setByte(e, (byte) cx); fAT.setByte(e, (byte) cy);
+            fAU.setByte(e, (byte) cx); fAV.setByte(e, (byte) cy);
         } catch (Throwable t) { Host.reportError("touch-pan", t); }
     }
 
@@ -290,7 +291,7 @@ final class Touch {
             if (ctx == 0) {
                 if (boxMode) { moveCursor(a, x, y); refreshBox(a); updateEdge(x, y); }
                 else if (!longPressed) panCamera(a, x - lastX, y - lastY);
-            } else if (ctx == 1 && al(a) != 145) {
+            } else if (ctx == 1 && al(a) != 145 && !isBuildMenu(al(a))) {
                 swipeAsArrow(x, y, 8, 12);
             } else if (ctx == 3) {
                 swipeAsArrow(x, y, 14, 24);
@@ -314,7 +315,7 @@ final class Touch {
                 if (!moved && !longPressed) tapMap(a, x, y);
             } else if (ctx == 1) {
                 if (!moved) tapPopup(a, x, y);
-                else if (!swiped && al(a) != 145) flingArrow(x, y);
+                else if (!swiped && al(a) != 145 && !isBuildMenu(al(a))) flingArrow(x, y);
             } else if (ctx == 3) {
                 if (!moved) key(FIRE);
             }
@@ -365,6 +366,8 @@ final class Touch {
         }, 380);
     }
 
+    private static boolean isBuildMenu(int l) { return l >= 135 && l <= 137; }
+
     private void tapPopup(Object a, int x, int y) {
         int l = al(a);
         if (l == 145) {                            // menu perintah di tepi kanan: 1 / 3 / 7 / 9 dari atas ke bawah
@@ -379,15 +382,12 @@ final class Touch {
             }
             return;
         }
-        if (l >= 135 && l <= 137) {                // menu bangunan: tap di dalam kotak = OK
-            if (x >= MENU_L && x < MENU_L + MENU_W && y >= MENU_T && y < MENU_T + MENU_H) {
-                // panah di menu bangunan (koordinat game): kiri/kanan ganti unit, atas/bawah ubah jumlah
-                if (y >= 128 && y < 160 && x >= 52 && x < 78) { key(LEFT); Host.log("sentuh: tap panah kiri"); }
-                else if (y >= 128 && y < 160 && x >= 162 && x < 190) { key(RIGHT); Host.log("sentuh: tap panah kanan"); }
-                else if (x >= 138 && x < 168 && y >= 118 && y < 143) { key(UP); Host.log("sentuh: tap panah atas"); }
-                else if (x >= 138 && x < 168 && y >= 143 && y < 168) { key(DOWN); Host.log("sentuh: tap panah bawah"); }
-                else key(FIRE);
-            }
+        if (isBuildMenu(l)) {                      // menu bangunan: dalam kotak = OK, di luar kotak = arah sesuai sisi
+            int ox = x < MENU_L ? MENU_L - x : x >= MENU_L + MENU_W ? x - (MENU_L + MENU_W) + 1 : 0;
+            int oy = y < MENU_T ? MENU_T - y : y >= MENU_T + MENU_H ? y - (MENU_T + MENU_H) + 1 : 0;
+            if (ox == 0 && oy == 0) { key(FIRE); Host.log("sentuh: tap OK"); }
+            else if (ox >= oy) { key(x < MENU_L ? LEFT : RIGHT); Host.log("sentuh: tap " + (x < MENU_L ? "kiri" : "kanan")); }
+            else { key(y < MENU_T ? UP : DOWN); Host.log("sentuh: tap " + (y < MENU_T ? "atas" : "bawah")); }
             return;
         }
         key(FIRE);                                 // dialog lain: tap = OK
@@ -422,19 +422,19 @@ final class Touch {
 
     // ---------------- menu perintah 1/3/7/9 di tepi kanan ----------------
     /** Dipanggil dari render thread setelah game selesai menggambar satu frame. */
-    void afterPaint(Object canvas, Bitmap screen) {
-        if (!ready && !canvas.getClass().getName().equals("a")) return;
+    boolean afterPaint(Object canvas, Bitmap screen) {
+        if (!ready && !canvas.getClass().getName().equals("a")) return false;
         init(canvas);
-        if (!ready) return;
+        if (!ready) return false;
         try {
             Object a = canvas;
             if (eq(a) == 1 && al(a) == 145) {
-                if (cmdCaptured) return;
+                if (cmdCaptured) { holdFrames = 0; return false; }
                 Object e = e(a);
                 int dox = fDO.getInt(e), dpy = fDP.getInt(e), n = fBR.getInt(e) + 2;
-                if (dox < 0 || dpy < 0 || n < 2 || n > 4) { stableFrames = 0; return; }
+                if (dox < 0 || dpy < 0 || n < 2 || n > 4) { stableFrames = 0; return holdFrame(); }
                 if (dox == lastDo && dpy == lastDp) stableFrames++; else { stableFrames = 0; lastDo = dox; lastDp = dpy; }
-                if (stableFrames < 2) { javax.microedition.lcdui.Bridge.requestRepaint(); return; }
+                if (stableFrames < 2) { javax.microedition.lcdui.Bridge.requestRepaint(); return holdFrame(); }
                 for (int i = 0; i < n; i++) {
                     int sx = dox + i * SRC_W, sy = dpy;
                     int w = Math.min(SRC_W, 240 - sx), h = Math.min(SRC_H, 320 - sy);
@@ -446,12 +446,20 @@ final class Touch {
                 cmdCaptured = true;
                 javax.microedition.lcdui.Bridge.requestRepaint();
                 Host.log("sentuh: menu perintah dipindah ke kanan (" + n + " tombol)");
+                holdFrames = 0;
+                return true;                                    // frame ini masih memuat menu di kursor: jangan ditampilkan
             } else if (cmdCaptured || stableFrames != 0) {
                 cmdCaptured = false; stableFrames = 0; lastDo = lastDp = -1;
                 for (int i = 0; i < 4; i++) cmdBmp[i] = null;
+                holdFrames = 0;
             }
         } catch (Throwable t) { Host.reportError("cmd-menu", t); }
+        return false;
     }
+
+    private int holdFrames;
+    /** Jangan tampilkan frame yang menggambar menu di kursor (maks 10 frame berturut-turut agar layar tidak membeku). */
+    private boolean holdFrame() { return ++holdFrames <= 10; }
 
     /** Gambar menu perintah di tepi kanan (koordinat layar dihitung dari rect game di layar). */
     void drawOverlay(android.graphics.Canvas c, Rect dst) {
