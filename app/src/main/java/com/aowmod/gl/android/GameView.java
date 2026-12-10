@@ -208,6 +208,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
                         Bridge.resetGraphics(g);
                         try {
                             Bridge.paint((javax.microedition.lcdui.Canvas) d, g);
+                            touch.afterPaint(d, screen);
                         } catch (Throwable t) {
                             Host.reportError("paint", t);
                         }
@@ -255,6 +256,7 @@ public class GameView extends SurfaceView implements SurfaceHolder.Callback, Run
             if (c == null) return;
             c.drawColor(0xFF000000);
             c.drawBitmap(screen, src, dst, blit);
+            touch.drawOverlay(c, dst);
             pad.draw(c);
             dbgFrames++;
             if (Host.debug) drawDebug(c);

@@ -7,6 +7,8 @@ public final class Bridge {
     public static Displayable current() { return Display.cur; }
     public static boolean takeRepaint() { boolean d = Display.dirty; Display.dirty = false; return d; }
     public static void requestRepaint() { Display.dirty = true; }
+    /** Jalankan r di thread game, tepat setelah update frame berikutnya (aman terhadap state game). */
+    public static void postGame(Runnable r) { Display.gameTasks.add(r); }
     public static int width() { return Display.W; }
     public static int height() { return Display.H; }
     public static Graphics createGraphics(android.graphics.Canvas c, int w, int h) { return new Graphics(c, w, h); }
