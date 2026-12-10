@@ -33,7 +33,8 @@ final class Touch {
     private final ConcurrentLinkedQueue<int[]> events;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    private Field fEQ, fFZ, fA, fBI, fAL, fAS, fAT, fAU, fAV, fAB, fAC, fEV, fH;
+    private Field fEQ, fFZ, fGB, fA, fBI, fAL, fAS, fAT, fAU, fAV, fAB, fAC, fEV, fEW, fH;
+    private java.lang.reflect.Method mU, mV, mW, mX, mR;
     private Field fHI, fHJ, fHG, fHH, fHP;
     private Field fIL, fIM, fIN, fIO;
     private boolean ready;
@@ -41,7 +42,9 @@ final class Touch {
     // ---- state sentuhan ----
     private int ctx;                 // 0 peta, 1 popup, 2 peta besar, 3 lainnya
     private int startX, startY, lastX, lastY, anchorX, anchorY;
-    private boolean moved, longPressed, boxMode, boxArmed, hudTouch, bigMap;
+    private boolean moved, longPressed, boxMode, hudTouch, bigMap;
+    private boolean holdActive, pendingConfirm;
+    private int accX, accY;
     private int pressId;
 
     Touch(ConcurrentLinkedQueue<int[]> events) { this.events = events; }
@@ -53,12 +56,19 @@ final class Touch {
         return f;
     }
 
+    private static java.lang.reflect.Method meth(Class<?> c, String n) throws Exception {
+        java.lang.reflect.Method m = c.getDeclaredMethod(n);
+        m.setAccessible(true);
+        return m;
+    }
+
     private void init(Object a) {
         if (ready) return;
         try {
             Class<?> ac = a.getClass();
             fEQ = field(ac, "eQ");
             fFZ = field(ac, "fZ");
+            fGB = field(ac, "gb");
             fBI = field(ac, "bi");
             fA = field(ac, "A");
             Class<?> ec = fA.getType();
@@ -70,6 +80,8 @@ final class Touch {
             fAB = field(ec, "aB");
             fAC = field(ec, "aC");
             fEV = field(ec, "ev");
+            fEW = field(ec, "ew");
+            mU = meth(ec, "u"); mV = meth(ec, "v"); mW = meth(ec, "w"); mX = meth(ec, "x"); mR = meth(ec, "R");
             fH = field(ec, "i");
             Class<?> hc = fH.getType();
             fHI = field(hc, "i");
@@ -126,20 +138,34 @@ final class Touch {
         } catch (Throwable t) { Host.reportError("touch-cursor", t); }
     }
 
+    /** Geser kamera lewat rutin scroll asli game (u/v/w/x) supaya cache objek ikut bergeser; kursor dipulihkan. */
     private void panCamera(Object a, int dx, int dy) {
+        accX += dx; accY += dy;
+        while (accX >= 30)  { camStep(a, 0); accX -= 30; }   // jari ke kanan -> kamera ke kiri
+        while (accX <= -30) { camStep(a, 1); accX += 30; }
+        while (accY >= 20)  { camStep(a, 2); accY -= 20; }   // jari ke bawah -> kamera ke atas
+        while (accY <= -20) { camStep(a, 3); accY += 20; }
+    }
+
+    private void camStep(Object a, int dir) {
         try {
             Object e = e(a), h = fH.get(e);
-            int camX = fHI.getByte(h) * 30 + fAB.getInt(e) - dx;
-            int camY = fHJ.getByte(h) * 20 + fAC.getInt(e) - dy;
-            int hh = fBI.getBoolean(a) ? 320 : 290;
-            int maxX = (fHG.getByte(h) - 8) * 30;
-            int maxY = (fHH.getByte(h) - fHP.getByte(h)) * 20 + (20 - hh % 20) % 20;
-            camX = Math.max(0, Math.min(maxX, camX));
-            camY = Math.max(0, Math.min(maxY, camY));
-            fAB.setInt(e, camX % 30); fHI.setByte(h, (byte) (camX / 30));
-            fAC.setInt(e, camY % 20); fHJ.setByte(h, (byte) (camY / 20));
+            int hi = fHI.getByte(h), hj = fHJ.getByte(h);
+            int g = fHG.getByte(h), hh = fHH.getByte(h), p = fHP.getByte(h);
+            byte as0 = fAS.getByte(e), at0 = fAT.getByte(e);
+            switch (dir) {
+                case 0: if (hi <= 0) return;           fAS.setByte(e, (byte) (hi + 1)); mU.invoke(e); break;
+                case 1: if (hi + 8 >= g) return;       fAS.setByte(e, (byte) (hi + 6)); mV.invoke(e); break;
+                case 2: if (hj <= 0) return;           fAT.setByte(e, (byte) (hj + 3)); mW.invoke(e); break;
+                default: if (hj + p >= hh) return;     fAT.setByte(e, (byte) (hj + p - 3)); mX.invoke(e); break;
+            }
+            fAS.setByte(e, as0); fAT.setByte(e, at0);
         } catch (Throwable t) { Host.reportError("touch-pan", t); }
     }
+
+    private int ew(Object a) { try { return fEW.getByte(e(a)); } catch (Throwable t) { return -1; } }
+    private int gb(Object a) { try { return fGB.getInt(a); } catch (Throwable t) { return 0; } }
+    private int fz(Object a) { try { return fFZ.getByte(a); } catch (Throwable t) { return -1; } }
 
     private void setEdgeZones(Object a) {
         try {
@@ -160,6 +186,25 @@ final class Touch {
 
     private void key(int code) { key(code, 0); }
 
+    /** Tahan OK seperti tombol fisik: game baru menganggap "tahan" setelah ~4 frame (a.gb == 4). Lepas begitu sudah terbaca. */
+    private void holdFire(final Object a) {
+        holdActive = true;
+        events.add(new int[] { KEY_DOWN, FIRE, 0 });
+        final long t0 = System.currentTimeMillis();
+        ui.postDelayed(new Runnable() {
+            public void run() {
+                long dt = System.currentTimeMillis() - t0;
+                boolean done = gb(a) >= 6 || (dt > 150 && fz(a) == -1) || dt > 1500;
+                if (!done) { ui.postDelayed(this, 25); return; }
+                events.add(new int[] { KEY_UP, FIRE, 0 });
+                holdActive = false;
+                synchronized (Touch.this) {
+                    if (pendingConfirm) { pendingConfirm = false; key(FIRE, 140); }
+                }
+            }
+        }, 25);
+    }
+
     // ---------------- gesture ----------------
     /** Return true bila event sudah ditangani (jangan diteruskan ke kode sentuh bawaan game). */
     synchronized boolean handle(Canvas c, int type, int x, int y) {
@@ -171,6 +216,7 @@ final class Touch {
         if (down) {
             pressId++;
             startX = lastX = anchorX = x; startY = lastY = anchorY = y;
+            accX = accY = 0;
             moved = false; longPressed = false; boxMode = false; hudTouch = y >= HUD_Y;
             int q = eq(a);
             bigMap = q == 2;
@@ -178,8 +224,9 @@ final class Touch {
             else if (q == 1) ctx = al(a) == -1 ? 0 : 1;
             else ctx = 3;
             if (ctx == 2) { setEdgeZones(a); return false; }
+            if (ctx == 1) Host.log("sentuh: popup aL=" + al(a));
             if (ctx == 0 && !hudTouch) {
-                if (boxArmed) { boxMode = true; }
+                if (ew(a) != -1) boxMode = true;       // kotak seleksi sedang terbuka di game
                 else scheduleLongPress(a);
             }
             return true;
@@ -195,10 +242,11 @@ final class Touch {
 
         if (drag) {
             if (!moved && Math.abs(x - startX) <= SLOP && Math.abs(y - startY) <= SLOP) return true;
+            if (!moved) pressId++;                     // mulai geser: batalkan timer tahan
             moved = true;
             if (hudTouch) return true;
             if (ctx == 0) {
-                if (boxMode) moveCursor(a, x, y);
+                if (boxMode) { moveCursor(a, x, y); refreshBox(a); }
                 else if (!longPressed) panCamera(a, x - lastX, y - lastY);
             } else if (ctx == 1 || ctx == 3) {
                 swipeAsArrow(x, y);
@@ -208,9 +256,16 @@ final class Touch {
         }
 
         if (up) {
+            pressId++;                                 // batalkan timer tahan yang belum jalan
             if (hudTouch) { if (!moved) hudTap(a, x, y); return true; }
             if (ctx == 0) {
-                if (boxMode) { key(FIRE); boxMode = false; boxArmed = false; return true; }
+                if (boxMode) {
+                    if (longPressed && !moved) return true;   // baru dibuka dengan tahan: biarkan terbuka, geser berikutnya menyeleksi
+                    if (!moved) { moveCursor(a, x, y); refreshBox(a); }
+                    if (holdActive) pendingConfirm = true; else key(FIRE);
+                    boxMode = false;
+                    return true;
+                }
                 if (!moved && !longPressed) tapMap(a, x, y);
             } else if (ctx == 1) {
                 if (!moved) tapPopup(a, x, y);
@@ -219,6 +274,10 @@ final class Touch {
             }
         }
         return true;
+    }
+
+    private void refreshBox(Object a) {
+        try { if (ew(a) != -1) mR.invoke(e(a)); } catch (Throwable ignored) { }
     }
 
     private void scheduleLongPress(final Object a) {
@@ -230,7 +289,7 @@ final class Touch {
                     longPressed = true;
                     moveCursor(a, startX, startY);
                     boolean sel = selCount(a) > 0;
-                    key(FIRE, 60);       // tanpa seleksi: mulai kotak seleksi; dengan seleksi: buka menu perintah
+                    holdFire(a);         // tahan OK: tanpa seleksi -> kotak seleksi; dengan seleksi -> menu perintah
                     if (!sel) boxMode = true;
                     Host.log("sentuh: tahan " + (sel ? "-> menu perintah" : "-> kotak seleksi"));
                 }
@@ -262,13 +321,13 @@ final class Touch {
         if (l == 145) {                            // menu perintah (1 / 3 / 7 / 9)
             try {
                 Object e = e(a), h = fH.get(e);
+                Host.log("sentuh: tap menu perintah x=" + x + " y=" + y);
                 int cx = (fAS.getByte(e) - fHI.getByte(h)) * 30 - fAB.getInt(e);
                 int cy = (fAT.getByte(e) - fHJ.getByte(h)) * 20 - fAC.getInt(e);
                 int x0 = cx + CMD_DX, y0 = cy + CMD_DY;
                 if (y >= y0 - 4 && y < y0 + CMD_BH && x >= x0 && x < x0 + 4 * CMD_BW) {
                     int idx = (x - x0) / CMD_BW;
                     int k = idx == 0 ? K1 : idx == 1 ? K3 : idx == 2 ? K7 : K9;
-                    if (k == K1) boxArmed = true;       // tombol 1: buka kotak seleksi lagi, geser berikutnya menyeleksi
                     key(k);
                     Host.log("sentuh: tombol menu " + (idx == 0 ? 1 : idx == 1 ? 3 : idx == 2 ? 7 : 9));
                 }
@@ -284,7 +343,7 @@ final class Touch {
 
     private void hudTap(Object a, int x, int y) {
         if (x < 32) key(SOFT_L);
-        else if (x >= 208) { boxArmed = false; key(SOFT_R); }
+        else if (x >= 208) key(SOFT_R);
         else if (x >= 55 && x < 88) key(K1);
         else if (x >= 88 && x < 121) key(K3);
         else if (x >= 121 && x < 154) key(K7);
@@ -294,9 +353,9 @@ final class Touch {
     private void swipeAsArrow(int x, int y) {
         int dy = y - anchorY, dx = x - anchorX;
         if (Math.abs(dy) >= 14 && Math.abs(dy) >= Math.abs(dx)) {
-            key(dy < 0 ? UP : DOWN); anchorY = y; anchorX = x;
+            key(dy < 0 ? UP : DOWN); anchorY = y; anchorX = x; Host.log("sentuh: geser " + (dy < 0 ? "atas" : "bawah"));
         } else if (Math.abs(dx) >= 24 && Math.abs(dx) > Math.abs(dy)) {
-            key(dx < 0 ? LEFT : RIGHT); anchorY = y; anchorX = x;
+            key(dx < 0 ? LEFT : RIGHT); anchorY = y; anchorX = x; Host.log("sentuh: geser " + (dx < 0 ? "kiri" : "kanan"));
         }
     }
 }
